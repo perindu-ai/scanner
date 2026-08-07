@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scanner Barcode - SIMKAS IKSASS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: linear-gradient(160deg, #022c22, #064e3b 60%, #0f172a);
+        color: #fff;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 20px 16px;
+    }
+    h1 {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0 0 4px;
+        text-align: center;
+    }
+    p.sub {
+        font-size: 11px;
+        color: #a7f3d0;
+        margin: 0 0 16px;
+        text-align: center;
+    }
+    #reader {
+        width: 100%;
+        max-width: 360px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 2px solid #eab308;
+        background: #000;
+    }
+    #status {
+        margin-top: 16px;
+        font-size: 12px;
+        color: #fde68a;
+        text-align: center;
+        min-height: 18px;
+    }
+    #result-box {
+        display: none;
+        margin-top: 16px;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(234,179,8,0.4);
+        border-radius: 14px;
+        padding: 16px;
+        text-align: center;
+        width: 100%;
+        max-width: 360px;
+    }
+    #result-code {
+        font-family: monospace;
+        font-weight: 700;
+        font-size: 20px;
+        letter-spacing: 1px;
+        color: #fde047;
+        display: block;
+        margin-bottom: 10px;
+    }
+    button {
+        font: inherit;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        margin: 4px;
+    }
+    .btn-primary { background: #16a34a; color: #fff; }
+    .btn-secondary { background: rgba(255,255,255,0.15); color: #fff; }
+    #sent-note {
+        display: none;
+        font-size: 11px;
+        color: #86efac;
+        margin-top: 6px;
+    }
+    #error-box {
+        display: none;
+        margin-top: 16px;
+        background: rgba(239,68,68,0.15);
+        border: 1px solid rgba(239,68,68,0.4);
+        border-radius: 14px;
+        padding: 14px;
+        font-size: 12px;
+        text-align: center;
+        max-width: 360px;
+    }
+</style>
+</head>
+<body>
+    <h1>Scanner Barcode Anggota</h1>
+    <p class="sub">Arahkan kamera ke barcode pada E-Card. Halaman ini terpisah dari SIMKAS agar kamera bisa diakses.</p>
+    <div id="reader"></div>
+    <p id="status">Membuka kamera...</p>
+
+    <div id="result-box">
+        <span id="result-code">-</span>
+        <div>
+            <button class="btn-primary" onclick="sendBackToApp()">Kirim ke SIMKAS</button>
+            <button class="btn-secondary" onclick="copyCode()">Salin Kode</button>
+            <button class="btn-secondary" onclick="scanAgain()">Scan Lagi</button>
+        </div>
+        <p id="sent-note">✓ Terkirim ke aplikasi SIMKAS. Anda bisa tutup jendela ini atau scan anggota berikutnya.</p>
+    </div>
+
+    <div id="error-box">
+        Tidak bisa mengakses kamera. Pastikan Anda mengizinkan akses kamera untuk situs ini di browser, lalu muat ulang halaman.
+    </div>
+
+<script>
+    let scanner = null;
+    let lastCode = "";
+
+    function startScanner() {
+        document.getElementById('result-box').style.display = 'none';
+        document.getElementById('error-box').style.display = 'none';
+        document.getElementById('status').innerText = "Membuka kamera...";
+
+        scanner = new Html5Qrcode("reader", {
+            formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128],
+            verbose: false
+        });
+
+        scanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 260, height: 110 } },
+            function(decodedText) {
+                onScanSuccess(decodedText);
+            },
+            function() { /* frame tanpa barcode, abaikan */ }
+        ).then(function() {
+            document.getElementById('status').innerText = "Arahkan kamera ke barcode...";
+        }).catch(function(err) {
+            console.warn("Gagal membuka kamera:", err);
+            document.getElementById('status').innerText = "";
+            document.getElementById('error-box').style.display = 'block';
+        });
+    }
+
+    function onScanSuccess(decodedText) {
+        lastCode = decodedText.trim().toUpperCase();
+        if (scanner) {
+            scanner.stop().then(() => scanner.clear()).catch(() => {});
+        }
+        document.getElementById('status').innerText = "";
+        document.getElementById('result-code').innerText = lastCode;
+        document.getElementById('result-box').style.display = 'block';
+        document.getElementById('sent-note').style.display = 'none';
+        // Otomatis coba kirim balik ke jendela pembuka (aplikasi SIMKAS)
+        sendBackToApp();
+    }
+
+    function sendBackToApp() {
+        if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({ type: 'simkas-barcode-scan', code: lastCode }, '*');
+            document.getElementById('sent-note').style.display = 'block';
+        }
+    }
+
+    function copyCode() {
+        navigator.clipboard.writeText(lastCode).then(function() {
+            const note = document.getElementById('sent-note');
+            note.style.display = 'block';
+            note.innerText = "✓ Kode disalin. Tempel manual di kolom scan pada aplikasi SIMKAS jika belum terkirim otomatis.";
+        }).catch(function() {
+            alert("Kode: " + lastCode);
+        });
+    }
+
+    function scanAgain() {
+        startScanner();
+    }
+
+    startScanner();
+</script>
+</body>
+</html>
