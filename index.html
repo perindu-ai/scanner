@@ -204,6 +204,39 @@
         startScanner();
     }
 
+        function showScanPopup(r) {
+            const old = document.getElementById('scan-pop');
+            if (old) old.remove();
+            const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; };
+            const warna = r.ok ? '#16a34a' : '#dc2626';
+            const back = el('div', 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px');
+            back.id = 'scan-pop';
+            const card = el('div', 'background:#fff;color:#0f172a;border-radius:20px;padding:22px;width:280px;text-align:center;border-top:8px solid ' + warna);
+            const icon = el('div', 'width:72px;height:72px;margin:0 auto 12px;border-radius:50%;color:#fff;font-size:44px;line-height:72px;background:' + warna, r.ok ? '✓' : '✕');
+            icon.animate([{ transform: 'scale(0) rotate(-90deg)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 500 });
+            if (!r.ok) card.animate([0, -12, 12, -8, 8, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), { duration: 450, delay: 300 });
+            card.appendChild(icon);
+            if (/^(data:image\/|https:)/.test(r.foto || '')) {
+                const img = el('img', 'width:96px;height:96px;object-fit:cover;border-radius:50%;display:block;margin:0 auto 10px');
+                img.src = r.foto;
+                card.appendChild(img);
+            }
+            if (r.name) card.appendChild(el('div', 'font-weight:700;font-size:18px', r.name));
+            card.appendChild(el('div', 'font-family:monospace;color:#475569', r.id));
+            card.appendChild(el('div', 'margin-top:8px;font-weight:700;color:' + warna, r.message));
+            back.appendChild(card);
+            back.onclick = () => back.remove();
+            document.body.appendChild(back);
+            setTimeout(() => back.remove(), 2500);
+        }
+
+    // Balasan dari SIMKAS: tampilkan animasi lalu lanjut scan otomatis
+    window.addEventListener('message', function(event) {
+        if (event.source !== window.opener || !event.data || event.data.type !== 'simkas-scan-result') return;
+        showScanPopup(event.data.result);
+        setTimeout(scanAgain, 2600);
+    });
+
     startScanner();
 </script>
 </body>
