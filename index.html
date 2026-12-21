@@ -59,11 +59,27 @@
     #result-code {
         font-family: monospace;
         font-weight: 700;
-        font-size: 20px;
+        font-size: 26px;
         letter-spacing: 1px;
         color: #fde047;
         display: block;
-        margin-bottom: 10px;
+        margin-bottom: 4px;
+    }
+    #copied-note {
+        font-size: 13px;
+        font-weight: 700;
+        color: #86efac;
+        margin-bottom: 12px;
+    }
+    #instruction {
+        font-size: 12px;
+        color: #e2e8f0;
+        line-height: 1.5;
+        background: rgba(255,255,255,0.06);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 4px;
+        text-align: left;
     }
     button {
         font: inherit;
@@ -77,12 +93,6 @@
     }
     .btn-primary { background: #16a34a; color: #fff; }
     .btn-secondary { background: rgba(255,255,255,0.15); color: #fff; }
-    #sent-note {
-        display: none;
-        font-size: 11px;
-        color: #86efac;
-        margin-top: 6px;
-    }
     #error-box {
         display: none;
         margin-top: 16px;
@@ -98,18 +108,23 @@
 </head>
 <body>
     <h1>Scanner Barcode Anggota</h1>
-    <p class="sub">Arahkan kamera ke barcode pada E-Card. Halaman ini terpisah dari SIMKAS agar kamera bisa diakses.</p>
+    <p class="sub">Arahkan kamera ke barcode pada E-Card. Setelah terbaca, kode otomatis tersalin — tinggal balik ke tab SIMKAS dan tempel.</p>
     <div id="reader"></div>
     <p id="status">Membuka kamera...</p>
 
     <div id="result-box">
         <span id="result-code">-</span>
-        <div>
-            <button class="btn-primary" onclick="sendBackToApp()">Kirim ke SIMKAS</button>
-            <button class="btn-secondary" onclick="copyCode()">Salin Kode</button>
-            <button class="btn-secondary" onclick="scanAgain()">Scan Lagi</button>
+        <p id="copied-note">✓ Kode otomatis tersalin (copy)</p>
+        <div id="instruction">
+            <strong>Cara mencatat kehadiran:</strong><br>
+            1. Kembali ke tab/aplikasi <strong>SIMKAS</strong> (jangan tutup jendela ini).<br>
+            2. Ketuk kolom "Scan Barcode Kartu Anggota".<br>
+            3. <strong>Tempel (paste)</strong> lalu tekan <strong>Enter</strong>.
         </div>
-        <p id="sent-note">✓ Terkirim ke aplikasi SIMKAS. Anda bisa tutup jendela ini atau scan anggota berikutnya.</p>
+        <div>
+            <button class="btn-primary" onclick="copyCode()">Salin Ulang Kode</button>
+            <button class="btn-secondary" onclick="scanAgain()">Scan Anggota Lain</button>
+        </div>
     </div>
 
     <div id="error-box">
@@ -147,33 +162,42 @@
     }
 
     function onScanSuccess(decodedText) {
+        if (!scanner) return;
         lastCode = decodedText.trim().toUpperCase();
         if (scanner) {
-            scanner.stop().then(() => scanner.clear()).catch(() => {});
+            const aktif = scanner;
+            scanner = null; // cegah satu barcode diproses dua kali
+            aktif.stop().then(() => aktif.clear()).catch(() => {});
         }
         document.getElementById('status').innerText = "";
         document.getElementById('result-code').innerText = lastCode;
         document.getElementById('result-box').style.display = 'block';
-        document.getElementById('sent-note').style.display = 'none';
-        // Otomatis coba kirim balik ke jendela pembuka (aplikasi SIMKAS)
-        sendBackToApp();
-    }
-
-    function sendBackToApp() {
+        // Jalur PASTI: salin ke clipboard otomatis untuk ditempel manual di SIMKAS.
+        copyCode();
+        // Jalur bonus (tidak selalu berhasil tergantung browser/HP): coba kirim
+        // otomatis lewat postMessage. Kalau berhasil, anggap sebagai tambahan saja --
+        // instruksi salin-tempel di atas tetap jadi cara utama yang pasti bekerja.
         if (window.opener && !window.opener.closed) {
-            window.opener.postMessage({ type: 'simkas-barcode-scan', code: lastCode }, '*');
-            document.getElementById('sent-note').style.display = 'block';
+            try {
+                window.opener.postMessage({ type: 'simkas-barcode-scan', code: lastCode }, '*');
+            } catch (e) { /* abaikan jika gagal, jalur salin-tempel tetap tersedia */ }
         }
     }
 
     function copyCode() {
-        navigator.clipboard.writeText(lastCode).then(function() {
-            const note = document.getElementById('sent-note');
+        const note = document.getElementById('copied-note');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lastCode).then(function() {
+                note.innerText = "✓ Kode otomatis tersalin (copy)";
+                note.style.display = 'block';
+            }).catch(showManual);
+        } else {
+            showManual();
+        }
+        function showManual() {
+            note.innerText = "Gagal menyalin otomatis. Tekan lama kode di atas untuk menyalin.";
             note.style.display = 'block';
-            note.innerText = "✓ Kode disalin. Tempel manual di kolom scan pada aplikasi SIMKAS jika belum terkirim otomatis.";
-        }).catch(function() {
-            alert("Kode: " + lastCode);
-        });
+        }
     }
 
     function scanAgain() {
